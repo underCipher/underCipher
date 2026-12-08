@@ -73,7 +73,7 @@ main{max-width:1100px;margin:0 auto;padding:clamp(28px,4vw,56px) 20px 80px}
 .mk text{font:600 15px Cinzel,serif;fill:#0f1626;pointer-events:none}
 .mk:hover circle.dot,.mk:focus circle.dot{r:23}
 .mk:focus{outline:none}.mk:focus .halo{fill:rgba(255,255,255,.3)}
-.keyrow{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin:18px 0 28px;color:var(--soft);font-size:17px}
+.keyrow{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin:18px 0 28px;color:var(--soft);font-size:17px}.path-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 18px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(21,30,49,.7)}.path-controls label{font:600 14px Cinzel,serif;letter-spacing:.1em;color:var(--clay)}.path-controls select{appearance:none;background:var(--floor);border:1px solid var(--wall);border-radius:999px;color:var(--ink);padding:10px 38px 10px 16px;font:600 15px Cinzel,serif;letter-spacing:.04em}.timeline-wrap{flex:1 1 100%;padding-top:10px}.timeline-head{display:flex;justify-content:space-between;gap:12px;color:var(--soft);font:600 13px Cinzel,serif;letter-spacing:.08em}.timeline-head output{color:var(--ink);text-align:right}.timeline-wrap input{width:100%;accent-color:var(--clay);margin:10px 0 0}.timeline-scale{display:flex;justify-content:space-between;color:var(--soft);font-size:13px}.timeline-help{margin:4px 0 0;color:var(--soft);font-size:15px}.mk.dim{opacity:.18}.mk.active circle.dot{fill:#f1b07b;stroke:#fff}.mk.active .halo{fill:rgba(241,176,123,.3)}.mk .id{font:600 10px Cinzel,serif;fill:var(--soft);pointer-events:none}.route-no{font:600 13px Cinzel,serif;color:var(--clay);min-width:22px}.object-no{font-size:12px;color:var(--soft);margin-left:auto}@media(max-width:700px){.path-controls select{width:100%}.timeline-scale{font-size:11px}}
 .legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:22px 28px}
 .legend h3{font:600 15px Cinzel,serif;letter-spacing:.1em;color:var(--clay);margin:0 0 6px}
 .legend button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:0;padding:6px 0;min-height:40px;font-size:18px;color:var(--ink)}
@@ -165,6 +165,19 @@ footer[hidden]{display:none}footer{text-align:center;color:var(--soft);font-size
 <section id="v-map" class="view">
   <main>
     <div class="intro"><h2>Museum map</h2><p>One floor, five rooms around a central hall. Tap a numbered object to see its card.</p></div>
+    <div class="path-controls" aria-label="Visitor paths">
+      <label for="path-select">PATH</label>
+      <select id="path-select">
+        <option value="none">Museum map</option>
+        <option value="chronological">Chronological path</option>
+      </select>
+      <div class="timeline-wrap" id="timeline-wrap" hidden>
+        <div class="timeline-head"><span>CHRONOLOGY</span><output id="timeline-label" for="timeline">All objects</output></div>
+        <input id="timeline" type="range" min="0" max="14" value="14" step="1" aria-label="Move through the chronological path">
+        <div class="timeline-scale"><span>3300 BCE</span><span>1800 BCE</span><span>600 BCE</span><span>156 CE</span><span>Undated</span></div>
+        <p class="timeline-help">Move the slider to reveal the collection from oldest to newest.</p>
+      </div>
+    </div>
     <div class="plan">
       <svg viewBox="0 0 1000 650" role="img" aria-label="Floor plan of the museum with 15 numbered objects">
         <rect x="40" y="40" width="920" height="560" fill="var(--floor)"/>
@@ -247,12 +260,23 @@ const pic = o => IMG[o.n]
 document.querySelectorAll('h1 .top, h1 .bot').forEach(s => { s.style.backgroundImage = `url("${discSrc}")`; s.classList.add('inked'); });
 
 /* Map */
-$('marks').innerHTML = D.map(o => `<g class="mk" tabindex="0" role="button" data-n="${o.n}" aria-label="Object ${o.n}: ${esc(o.title)}">
-  <circle class="halo" cx="${o.x}" cy="${o.y}" r="30"/><circle class="dot" cx="${o.x}" cy="${o.y}" r="19"/>
-  <text x="${o.x}" y="${o.y + 5}" text-anchor="middle">${o.n}</text></g>`).join('');
-$('legend').innerHTML = Object.entries(ROOMS).map(([k, name]) => `<div><h3>${esc(name.toUpperCase())}</h3>${
-  D.filter(o => o.room === k).map(o => `<button data-n="${o.n}"><span>${o.n}</span>${esc(o.title)}</button>`).join('')}</div>`).join('');
-
+const CHRONO_PATH = [2,3,8,7,6,14,13,5,4,9,15,10,11,12,1];
+const CHRONO_LABELS = ['Uruk · 3300–3100 BCE','Proto-Elamite · 3300–3100 BCE','Harappan · 2600–1900 BCE','Indus seal · 2500–2000 BCE','Cretan Hieroglyphic · 1800–1700 BCE','Proto-Sinaitic · c. 1800 BCE','Byblos · 1800–1400 BCE','Phaistos Disc · 1700–1650 BCE','Linear A · 1500–1450 BCE','Zapotec · c. 600 BCE','Meroitic · 100 BCE–300 CE','La Mojarra · 156 CE','Mamari · undated','Kohau Motu Mo · undated','LB 892 · undated'];
+let activePath = null; let timelinePos = 14;
+const routeNumber = n => activePath ? activePath.indexOf(n) + 1 : n;
+function renderMarks(){
+  $('marks').innerHTML = D.map(o => {
+    const r = routeNumber(o.n); const visible = !activePath || r <= timelinePos + 1;
+    const number = activePath ? r : o.n;
+    return `<g class="mk ${visible ? 'active' : 'dim'}" tabindex="0" role="button" data-n="${o.n}" aria-label="Object ${o.n}: ${esc(o.title)}${activePath ? `, stop ${r} of 15` : ''}">` +
+      `  <circle class="halo" cx="${o.x}" cy="${o.y}" r="30"/><circle class="dot" cx="${o.x}" cy="${o.y}" r="19"/>` +
+      `  <text x="${o.x}" y="${o.y + 5}" text-anchor="middle">${number}</text>${activePath ? `<text class="id" x="${o.x}" y="${o.y + 34}" text-anchor="middle">#${o.n}</text>` : ''}</g>`;
+  }).join('');
+}
+function renderLegend(){
+  $('legend').innerHTML = Object.entries(ROOMS).map(([k, name]) => `<div><h3>${esc(name.toUpperCase())}</h3>${D.filter(o => o.room === k).map(o => `<button data-n="${o.n}"><span class="route-no">${routeNumber(o.n)}</span>${esc(o.title)}${activePath ? `<span class="object-no">#${o.n}</span>` : ''}</button>`).join('')}</div>`).join('');
+}
+renderMarks(); renderLegend();
 let lastFocus = null;
 function openCard(n){
   const o = D.find(x => x.n === n); if (!o) return;
@@ -277,6 +301,8 @@ $('marks').addEventListener('keydown', e => { const g = e.target.closest('.mk');
 $('legend').addEventListener('click', e => { const b = e.target.closest('button'); if (b) openCard(+b.dataset.n); });
 $('scrim').addEventListener('click', e => { if (e.target === $('scrim')) closeCard(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCard(); });
+$('path-select').addEventListener('change', e => { activePath = e.target.value === 'chronological' ? CHRONO_PATH : null; timelinePos = 14; $('timeline-wrap').hidden = !activePath; $('timeline').value = timelinePos; $('timeline-label').textContent = 'All objects'; renderMarks(); renderLegend(); });
+$('timeline').addEventListener('input', e => { timelinePos = +e.target.value; $('timeline-label').textContent = CHRONO_LABELS[timelinePos]; renderMarks(); });
 
 /* Collection */
 let exp = 'adults';
