@@ -298,17 +298,28 @@ $('list').addEventListener('click', e => { const b = e.target.closest('.more'); 
 function openStory(n){
   const o = D.find(x => x.n === n); if (!o) return;
   lastFocus = document.activeElement;
-  $('card').innerHTML = `<button class="x" id="x" aria-label="Close">×</button>${pic(o)}
+  const parts = o[exp].filter(Boolean);
+  const preview = parts.slice(0, 2).map(t => `<p>${esc(t)}</p>`).join('');
+  const extra = parts.slice(2).map(t => `<p>${esc(t)}</p>`).join('');
+  $("card").innerHTML = `<button class="x" id="x" aria-label="Close">×</button>${pic(o)}
     <div class="body story" data-a="${exp}"><span class="no">OBJECT ${o.n} · ${esc(ROOMS[o.room].toUpperCase())}</span>
     <h3 id="ct">${esc(o.title)}</h3><span class="badge ${st(o)}">${esc(o.status)}</span>
     <p class="sf">${esc(o.script)} · ${esc(o.date)} · ${esc(o.now)}</p>
-    ${o[exp].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}
+    ${preview}
+    ${extra ? `<button class="more story-more" id="story-more" type="button" aria-expanded="false">Read more →</button><div class="story-extra" id="story-extra" hidden>${extra}</div>` : ''}
     <a class="tomap" href="#map">See it on the map →</a></div>`;
-  $('scrim').classList.add('on'); $('scrim').setAttribute('aria-hidden','false');
-  $('x').addEventListener('click', closeCard); $('x').focus();
+  $("scrim").classList.add('on'); $("scrim").setAttribute('aria-hidden','false');
+  $("x").addEventListener('click', closeCard);
+  const more = $("story-more");
+  if (more) more.addEventListener('click', () => {
+    const extraBlock = $("story-extra");
+    const expanded = more.getAttribute('aria-expanded') === 'true';
+    more.setAttribute('aria-expanded', String(!expanded));
+    extraBlock.hidden = expanded;
+    more.textContent = expanded ? 'Read more →' : 'Show less ↑';
+  });
+  $("x").focus();
 }
-
-/* Routing */
 function show(v){
   ['home','map','collection'].forEach(id => $('v-'+id).classList.toggle('on', id === v));
   $('foot').hidden = v === 'home';
